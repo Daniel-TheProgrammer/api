@@ -70,15 +70,15 @@ Compose passes these in from `.env` (see `.env.example`).
 
 ## API
 
-Base path: `/api/users`. Request and response bodies are JSON.
+Base path: `/api/v1/users`. Request and response bodies are JSON.
 
 | Method | Path | Success | Errors |
 |--------|------|---------|--------|
-| `GET` | `/api/users` | `200` list of users | |
-| `GET` | `/api/users/{id}` | `200` user | `200` empty body when not found (see Known limitations) |
-| `POST` | `/api/users` | `201` created user with generated `id` | `500` on persistence failure |
-| `PUT` | `/api/users/{id}` | `200` updated user | `404` unknown id, `500` on persistence failure |
-| `DELETE` | `/api/users/{id}` | `204` | `404` unknown id, `500` on persistence failure |
+| `GET` | `/api/v1/users` | `200` list of users | |
+| `GET` | `/api/v1/users/{id}` | `200` user | `404` unknown id |
+| `POST` | `/api/v1/users` | `201` created user with generated `id` | |
+| `PUT` | `/api/v1/users/{id}` | `200` updated user | `404` unknown id |
+| `DELETE` | `/api/v1/users/{id}` | `204` | `404` unknown id |
 
 User payload:
 
@@ -89,15 +89,15 @@ User payload:
 Examples:
 
 ```bash
-curl -X POST localhost:8080/api/users \
+curl -X POST localhost:8080/api/v1/users \
   -H 'Content-Type: application/json' \
   -d '{"name":"Jane","email":"jane@example.com"}'
 
-curl localhost:8080/api/users
-curl -X PUT localhost:8080/api/users/1 \
+curl localhost:8080/api/v1/users
+curl -X PUT localhost:8080/api/v1/users/1 \
   -H 'Content-Type: application/json' \
   -d '{"name":"Jane Doe","email":"jane.doe@example.com"}'
-curl -i -X DELETE localhost:8080/api/users/1
+curl -i -X DELETE localhost:8080/api/v1/users/1
 ```
 
 Health: `GET /actuator/health` (plus `/liveness` and `/readiness` sub-paths).
@@ -150,6 +150,10 @@ src/main/java/com/example/liveapi/
 ├── LiveapiApplication.java      # Spring Boot entry point
 └── user/
     ├── User.java                # JPA entity mapped to table "users"
+    ├── UserService.java         # Business operations, transaction boundaries
+    ├── UserMapper.java          # Entity <-> DTO conversion
+    ├── UserNotFoundException.java
+    ├── dto/                     # UserRequest / UserResponse records
     ├── UserRepository.java      # Spring Data JPA repository
     └── UserController.java      # REST endpoints
 src/main/resources/application.properties
@@ -181,13 +185,11 @@ The context-load test needs a reachable database; start one with
 
 ## Known limitations and next steps
 
-- `GET /api/users/{id}` returns `200` with an empty body for an unknown id
-  instead of `404`.
 - No input validation (`name`/`email` may be blank) and no uniqueness
   constraint on `email`.
 - Schema is managed by `ddl-auto=update`. Introduce Flyway and switch to
   `validate` before any shared environment.
-- Error handling is per-method try/catch returning bare `500`s. A
-  `@RestControllerAdvice` with a problem-details body would centralise it.
+- Error responses use the Spring Boot default body. A `@RestControllerAdvice`
+  returning RFC 9457 problem details would make them consistent.
 - No CI pipeline yet. A GitHub Actions job that runs `./mvnw verify` and
   pushes the image on tags is the natural next step.

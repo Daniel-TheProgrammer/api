@@ -1,0 +1,54 @@
+package com.example.liveapi.user;
+
+import com.example.liveapi.user.dto.UserRequest;
+import com.example.liveapi.user.dto.UserResponse;
+import java.util.List;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Business operations on users. Controllers delegate here and never touch the
+ * repository directly, so persistence details stay in one place.
+ */
+@Service
+@Transactional(readOnly = true)
+public class UserService {
+
+    private final UserRepository userRepository;
+    private final UserMapper userMapper;
+
+    public UserService(UserRepository userRepository, UserMapper userMapper) {
+        this.userRepository = userRepository;
+        this.userMapper = userMapper;
+    }
+
+    public List<UserResponse> findAll() {
+        return userRepository.findAll().stream().map(userMapper::toResponse).toList();
+    }
+
+    public UserResponse findById(Long id) {
+        return userMapper.toResponse(requireUser(id));
+    }
+
+    @Transactional
+    public UserResponse create(UserRequest request) {
+        User saved = userRepository.save(userMapper.toEntity(request));
+        return userMapper.toResponse(saved);
+    }
+
+    @Transactional
+    public UserResponse update(Long id, UserRequest request) {
+        User user = requireUser(id);
+        userMapper.applyRequest(user, request);
+        return userMapper.toResponse(userRepository.save(user));
+    }
+
+    @Transactional
+    public void delete(Long id) {
+        userRepository.delete(requireUser(id));
+    }
+
+    private User requireUser(Long id) {
+        return userRepository.findById(id).orElseThrow(() -> new UserNotFoundException(id));
+    }
+}
