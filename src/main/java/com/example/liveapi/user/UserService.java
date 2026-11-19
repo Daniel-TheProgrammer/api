@@ -32,6 +32,7 @@ public class UserService {
 
     @Transactional
     public UserResponse create(UserRequest request) {
+        assertEmailAvailable(request.email(), null);
         User saved = userRepository.save(userMapper.toEntity(request));
         return userMapper.toResponse(saved);
     }
@@ -39,6 +40,7 @@ public class UserService {
     @Transactional
     public UserResponse update(Long id, UserRequest request) {
         User user = requireUser(id);
+        assertEmailAvailable(request.email(), id);
         userMapper.applyRequest(user, request);
         return userMapper.toResponse(userRepository.save(user));
     }
@@ -50,5 +52,13 @@ public class UserService {
 
     private User requireUser(Long id) {
         return userRepository.findById(id).orElseThrow(() -> new UserNotFoundException(id));
+    }
+
+    private void assertEmailAvailable(String email, Long currentUserId) {
+        userRepository.findByEmailIgnoreCase(email)
+                .filter(existing -> !existing.getId().equals(currentUserId))
+                .ifPresent(existing -> {
+                    throw new EmailAlreadyUsedException(email);
+                });
     }
 }

@@ -76,11 +76,12 @@ Base path: `/api/v1/users`. Request and response bodies are JSON.
 |--------|------|---------|--------|
 | `GET` | `/api/v1/users` | `200` list of users | |
 | `GET` | `/api/v1/users/{id}` | `200` user | `404` unknown id |
-| `POST` | `/api/v1/users` | `201` created user with generated `id` | |
-| `PUT` | `/api/v1/users/{id}` | `200` updated user | `404` unknown id |
+| `POST` | `/api/v1/users` | `201` created user with generated `id`, `Location` header | `400` validation failed, `409` email already in use |
+| `PUT` | `/api/v1/users/{id}` | `200` updated user | `400` validation failed, `404` unknown id, `409` email already in use |
 | `DELETE` | `/api/v1/users/{id}` | `204` | `404` unknown id |
 
-User payload:
+User payload. `name` is required (max 100 chars); `email` is required, must be
+well-formed, and is unique across users (case-insensitive):
 
 ```json
 { "name": "Jane Doe", "email": "jane.doe@example.com" }
@@ -185,8 +186,6 @@ The context-load test needs a reachable database; start one with
 
 ## Known limitations and next steps
 
-- No input validation (`name`/`email` may be blank) and no uniqueness
-  constraint on `email`.
 - Schema is managed by `ddl-auto=update`. Introduce Flyway and switch to
   `validate` before any shared environment.
 - Error responses use the Spring Boot default body. A `@RestControllerAdvice`

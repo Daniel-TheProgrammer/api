@@ -5,6 +5,7 @@ import com.example.liveapi.user.dto.UserResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
@@ -50,7 +51,9 @@ public class UserController {
     @PostMapping
     @Operation(summary = "Create a user")
     @ApiResponse(responseCode = "201", description = "User created; Location header points at the new resource")
-    public ResponseEntity<UserResponse> create(@RequestBody UserRequest request) {
+    @ApiResponse(responseCode = "400", description = "Validation failed")
+    @ApiResponse(responseCode = "409", description = "Email already in use")
+    public ResponseEntity<UserResponse> create(@Valid @RequestBody UserRequest request) {
         UserResponse created = userService.create(request);
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}")
@@ -62,8 +65,10 @@ public class UserController {
     @PutMapping("/{id}")
     @Operation(summary = "Replace a user's details")
     @ApiResponse(responseCode = "200", description = "User updated")
+    @ApiResponse(responseCode = "400", description = "Validation failed")
+    @ApiResponse(responseCode = "409", description = "Email already in use")
     @ApiResponse(responseCode = "404", description = "User not found")
-    public UserResponse update(@PathVariable Long id, @RequestBody UserRequest request) {
+    public UserResponse update(@PathVariable Long id, @Valid @RequestBody UserRequest request) {
         return userService.update(id, request);
     }
 

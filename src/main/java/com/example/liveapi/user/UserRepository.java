@@ -1,8 +1,11 @@
 package com.example.liveapi.user;
 
-import org.springframework.stereotype.Repository;
+import java.util.Optional;
+import org.springframework.data.jpa.repository.JpaRepository;
 
-@Repository 
-public interface UserRepository extends org.springframework.data.jpa.repository.JpaRepository<User, Long> {
-    
+public interface UserRepository extends JpaRepository<User, Long> {
+
+    Optional<User> findByEmailIgnoreCase(String email);
+
+    boolean existsByEmailIgnoreCase(String email);
 }
