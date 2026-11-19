@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.example.liveapi.config.SecurityConfig;
 import com.example.liveapi.user.dto.UserRequest;
 import com.example.liveapi.user.dto.UserResponse;
 import java.time.Instant;
@@ -24,12 +25,16 @@ import org.springframework.data.domain.Sort;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** Controller slice: HTTP mapping, validation and error rendering, with the service mocked. */
 @WebMvcTest(UserController.class)
+@Import(SecurityConfig.class)
+@WithMockUser(roles = SecurityConfig.ROLE_API)
 class UserControllerTest {
 
     @Autowired

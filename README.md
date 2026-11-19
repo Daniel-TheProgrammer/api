@@ -20,6 +20,7 @@ git clone <repo-url> && cd api
 cp .env.example .env          # optional: change the DB password / ports
 docker compose up -d --build
 curl http://localhost:8080/actuator/health
+curl -u admin:change-me-too http://localhost:8080/api/v1/users
 ```
 
 Compose starts PostgreSQL, waits for it to pass its healthcheck, then starts
@@ -59,16 +60,50 @@ Compose passes these in from `.env` (see `.env.example`).
 |----------|---------|---------|
 | `DATABASE_URL` | `jdbc:postgresql://localhost:5432/liveapi` | JDBC URL. Inside Compose this becomes `jdbc:postgresql://db:5432/<POSTGRES_DB>` |
 | `DATABASE_USERNAME` | `liveapi` | DB user |
-| `DATABASE_PASSWORD` | `liveapi` | DB password. Change it in `.env` for anything beyond local use |
+| `DATABASE_PASSWORD` | `liveapi` (dev only) | DB password. **Required** under the `prod` profile |
 | `DB_POOL_SIZE` | `10` | HikariCP maximum pool size |
 | `JPA_DDL_AUTO` | `validate` | Hibernate schema strategy. Flyway owns the schema; `validate` makes drift fail at startup |
 | `SERVER_PORT` | `8080` | Port the API listens on inside the container |
+| `SPRING_PROFILES_ACTIVE` | `dev` | `dev` for host development and tests, `prod` in containers (the image sets it) |
+| `API_USER` | `admin` (dev only) | HTTP Basic username. **Required** under `prod` |
+| `API_PASSWORD` | `admin` (dev only) | HTTP Basic password. **Required** under `prod` |
+| `API_DOCS_ENABLED` | `true` in dev, `false` in prod | Serve Swagger UI and the OpenAPI spec |
 | `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` | `liveapi` | Compose-only: initialise the Postgres container and derive the app's DB settings |
 | `POSTGRES_PORT` | `5432` | Compose-only: host port mapped to Postgres |
 | `APP_PORT` | `8080` | Compose-only: host port mapped to the API |
 | `APP_VERSION` | `local` | Compose-only: tag of the built image (`liveapi:<APP_VERSION>`) |
 
 `.env` is git-ignored. Never commit real credentials.
+
+## Profiles
+
+| Profile | When | Behaviour |
+|---------|------|-----------|
+| `dev` (default) | Host development, tests | Readable logs, DEBUG for application packages, full health details, docs on, `admin`/`admin` credentials |
+| `prod` | Containers (set by the image) | Structured ECS JSON logs, **no defaults** for `DATABASE_PASSWORD`, `API_USER`, `API_PASSWORD` (startup fails if missing), docs off unless `API_DOCS_ENABLED=true`, no internals in error bodies |
+
+Profile files live next to `application.properties` as `application-dev.properties`
+and `application-prod.properties`.
+
+## Authentication
+
+All `/api/**` routes and the metrics endpoint require HTTP Basic
+authentication with the single configured client (`API_USER` / `API_PASSWORD`).
+Health probes and the API docs are public. Requests are stateless: no session,
+no CSRF token, send the `Authorization` header every time.
+
+```bash
+curl -u admin:admin localhost:8080/api/v1/users
+```
+
+Missing or wrong credentials return `401` with a `WWW-Authenticate: Basic`
+header and a problem-details body; an authenticated client without the role
+returns `403`. In Swagger UI, click **Authorize** and enter the credentials.
+
+This is deliberately the simplest secure baseline for a single trusted client.
+When there are several clients or per-user permissions, replace the in-memory
+user with OAuth2 resource-server (JWT) support; the authorisation rules in
+`config/SecurityConfig.java` stay the same.
 
 ## API
 
@@ -111,7 +146,7 @@ curl "localhost:8080/api/v1/users?size=10&sort=name,asc"
 curl -X PUT localhost:8080/api/v1/users/1 \
   -H 'Content-Type: application/json' \
   -d '{"name":"Jane Doe","email":"jane.doe@example.com"}'
-curl -i -X DELETE localhost:8080/api/v1/users/1
+curl -u admin:admin -i -X DELETE localhost:8080/api/v1/users/1
 ```
 
 ### Operational endpoints
@@ -184,8 +219,8 @@ The `Dockerfile` has two stages:
    (`dependencies`, `spring-boot-loader`, `snapshot-dependencies`,
    `application`). A code-only change therefore rebuilds a layer of a few
    hundred kilobytes rather than the full ~50 MB jar.
-2. **runtime** – `eclipse-temurin:25-jre`. No build tools, no source. Runs as
-   the unprivileged `app` user. `JAVA_TOOL_OPTIONS` lets the JVM size its heap
+2. **runtime** – `eclipse-temurin:25-jre-alpine`. No build tools, no source.
+   Runs as the unprivileged `app` user with the `prod` profile active. `JAVA_TOOL_OPTIONS` lets the JVM size its heap
    from the container's cgroup limit and exit on `OutOfMemoryError` so the
    orchestrator can restart it. A `HEALTHCHECK` polls the readiness probe.
 
@@ -209,7 +244,9 @@ src/main/java/com/example/liveapi/
 ├── LiveapiApplication.java      # Spring Boot entry point
 ├── common/GlobalExceptionHandler.java  # RFC 9457 error mapping
 ├── common/RequestIdFilter.java  # X-Request-Id, MDC, access log
-├── config/OpenApiConfig.java    # OpenAPI metadata
+├── config/OpenApiConfig.java    # OpenAPI metadata and auth scheme
+├── config/SecurityConfig.java   # HTTP Basic, stateless, public health/docs
+├── config/ApiSecurityProperties.java
 └── user/
     ├── User.java                # JPA entity mapped to table "users"
     ├── UserService.java         # Business operations, transaction boundaries
@@ -218,7 +255,8 @@ src/main/java/com/example/liveapi/
     ├── dto/                     # UserRequest / UserResponse records
     ├── UserRepository.java      # Spring Data JPA repository
     └── UserController.java      # REST endpoints
-src/main/resources/application.properties
+src/main/resources/application.properties        # shared defaults
+src/main/resources/application-{dev,prod}.properties
 src/main/resources/db/migration/   # Flyway SQL migrations
 src/test/java/com/example/liveapi/
 ├── TestcontainersConfiguration.java  # Disposable PostgreSQL for tests
@@ -293,3 +331,7 @@ Docker base images.
 
 ## Known limitations and next steps
 
+- Single shared API credential. Move to OAuth2/JWT when multiple clients or
+  per-user permissions are needed.
+- No rate limiting or CORS configuration; add them at the gateway or in
+  `SecurityConfig` when a browser client appears.

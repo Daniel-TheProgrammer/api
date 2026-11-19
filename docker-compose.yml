@@ -7,9 +7,13 @@ services:
     ports:
       - "${APP_PORT:-8080}:8080"
     environment:
+      SPRING_PROFILES_ACTIVE: prod
       DATABASE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-liveapi}
       DATABASE_USERNAME: ${POSTGRES_USER:-liveapi}
       DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-liveapi}
+      API_USER: ${API_USER:-admin}
+      API_PASSWORD: ${API_PASSWORD:-admin}
+      API_DOCS_ENABLED: ${API_DOCS_ENABLED:-true}
     depends_on:
       db:
         condition: service_healthy
