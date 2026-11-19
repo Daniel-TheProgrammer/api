@@ -1,30 +1,37 @@
-version: '3.9'
-
 services:
-  java_app:
-    container_name: java_app
-    image: daniel/java_app:1.0.0
-    build: .
+  app:
+    container_name: liveapi
+    image: liveapi:${APP_VERSION:-local}
+    build:
+      context: .
     ports:
-      - 8080:8080
+      - "${APP_PORT:-8080}:8080"
     environment:
-      - DATABASE_URL=jdbc:postgresql://java_db:5432/postgres
-      - DATABASE_USERNAME=postgres
-      - DATABASE_PASSWORD=postgres
+      DATABASE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-liveapi}
+      DATABASE_USERNAME: ${POSTGRES_USER:-liveapi}
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-liveapi}
     depends_on:
-      - java_db
-      
-  java_db:
-    container_name: java_db
-    image: postgres:12
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    container_name: liveapi-db
+    image: postgres:17
     ports:
-      - 5432:5432
+      - "${POSTGRES_PORT:-5432}:5432"
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: postgres
+      POSTGRES_DB: ${POSTGRES_DB:-liveapi}
+      POSTGRES_USER: ${POSTGRES_USER:-liveapi}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-liveapi}
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - liveapi-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-liveapi} -d ${POSTGRES_DB:-liveapi}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
 
 volumes:
-  pgdata: {}
+  liveapi-pgdata:

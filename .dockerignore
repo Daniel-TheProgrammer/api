@@ -4,3 +4,7 @@ target/
 .vscode/
 .idea/
 *.iml
+.env
+*.md
+postman/
+.postman/
