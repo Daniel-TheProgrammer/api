@@ -190,6 +190,9 @@ src/main/java/com/example/liveapi/
     └── UserController.java      # REST endpoints
 src/main/resources/application.properties
 src/main/resources/db/migration/   # Flyway SQL migrations
+src/test/java/com/example/liveapi/
+├── TestcontainersConfiguration.java  # Disposable PostgreSQL for tests
+└── user/                        # Unit, slice and integration tests
 Dockerfile · docker-compose.yml · .env.example
 ```
 
@@ -210,8 +213,20 @@ The `flyway_schema_history` table records what has run.
 ./mvnw test
 ```
 
-The context-load test needs a reachable database; start one with
-`docker compose up -d db` first.
+The suite is layered so failures point at the right place:
+
+| Test | Kind | What it covers |
+|------|------|----------------|
+| `UserServiceTest` | Unit (Mockito) | Business rules: uniqueness checks, not-found handling |
+| `UserControllerTest` | `@WebMvcTest` slice | HTTP mapping, validation, problem-details rendering |
+| `UserRepositoryTest` | `@DataJpaTest` + Testcontainers | Queries and constraints against real PostgreSQL |
+| `UserApiIntegrationTest` | `@SpringBootTest` + Testcontainers | End-to-end CRUD through the full stack |
+| `LiveapiApplicationTests` | `@SpringBootTest` | Context starts, Flyway migrates, Hibernate validates |
+
+Database-backed tests start a disposable `postgres:17` container through
+Testcontainers (`TestcontainersConfiguration`), so Docker must be running but
+no local database or configuration is needed. Nothing in the suite touches the
+Compose database.
 
 ## Troubleshooting
 
