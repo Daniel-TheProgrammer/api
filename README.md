@@ -1,0 +1,180 @@
+# liveapi
+
+A small Spring Boot REST API that manages users in PostgreSQL. It ships as a
+Docker image containing a pre-built jar and its own Java runtime, so the only
+thing needed to run it is Docker.
+
+| Component | Version |
+|-----------|---------|
+| Java      | 25 (compiled in the image, JDK 25+ needed only for host builds) |
+| Spring Boot | 4.1.x |
+| PostgreSQL | 17 |
+| Build     | Maven (wrapper included) |
+
+## Quick start
+
+```bash
+git clone <repo-url> && cd api
+cp .env.example .env          # optional: change the DB password / ports
+docker compose up -d --build
+curl http://localhost:8080/actuator/health
+```
+
+Compose starts PostgreSQL, waits for it to pass its healthcheck, then starts
+the API. The database schema is created automatically on first start.
+
+Stop everything with `docker compose down`. Add `-v` to also drop the data
+volume.
+
+## Running on the host (development loop)
+
+Use this when you want fast restarts or a debugger attached. The database
+still runs in Docker.
+
+```bash
+docker compose up -d db
+./mvnw spring-boot:run
+```
+
+The defaults in `application.properties` point at `localhost:5432` with the
+same credentials Compose uses, so no extra configuration is needed. Windows
+users without `JAVA_HOME` set to a JDK 25+ can run `mvnw.cmd` after exporting
+`JAVA_HOME` for the session.
+
+Build a runnable jar without starting it:
+
+```bash
+./mvnw -DskipTests clean package
+java -jar target/liveapi-0.0.1-SNAPSHOT.jar
+```
+
+## Configuration
+
+Every setting is read from the environment with a sensible local default.
+Compose passes these in from `.env` (see `.env.example`).
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `DATABASE_URL` | `jdbc:postgresql://localhost:5432/liveapi` | JDBC URL. Inside Compose this becomes `jdbc:postgresql://db:5432/<POSTGRES_DB>` |
+| `DATABASE_USERNAME` | `liveapi` | DB user |
+| `DATABASE_PASSWORD` | `liveapi` | DB password. Change it in `.env` for anything beyond local use |
+| `DB_POOL_SIZE` | `10` | HikariCP maximum pool size |
+| `JPA_DDL_AUTO` | `update` | Hibernate schema strategy. Use `validate` once migrations own the schema |
+| `SERVER_PORT` | `8080` | Port the API listens on inside the container |
+| `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` | `liveapi` | Compose-only: initialise the Postgres container and derive the app's DB settings |
+| `POSTGRES_PORT` | `5432` | Compose-only: host port mapped to Postgres |
+| `APP_PORT` | `8080` | Compose-only: host port mapped to the API |
+| `APP_VERSION` | `local` | Compose-only: tag of the built image (`liveapi:<APP_VERSION>`) |
+
+`.env` is git-ignored. Never commit real credentials.
+
+## API
+
+Base path: `/api/users`. Request and response bodies are JSON.
+
+| Method | Path | Success | Errors |
+|--------|------|---------|--------|
+| `GET` | `/api/users` | `200` list of users | |
+| `GET` | `/api/users/{id}` | `200` user | `200` empty body when not found (see Known limitations) |
+| `POST` | `/api/users` | `201` created user with generated `id` | `500` on persistence failure |
+| `PUT` | `/api/users/{id}` | `200` updated user | `404` unknown id, `500` on persistence failure |
+| `DELETE` | `/api/users/{id}` | `204` | `404` unknown id, `500` on persistence failure |
+
+User payload:
+
+```json
+{ "name": "Jane Doe", "email": "jane.doe@example.com" }
+```
+
+Examples:
+
+```bash
+curl -X POST localhost:8080/api/users \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Jane","email":"jane@example.com"}'
+
+curl localhost:8080/api/users
+curl -X PUT localhost:8080/api/users/1 \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Jane Doe","email":"jane.doe@example.com"}'
+curl -i -X DELETE localhost:8080/api/users/1
+```
+
+Health: `GET /actuator/health` (plus `/liveness` and `/readiness` sub-paths).
+Only the health endpoint is exposed.
+
+## Docker image
+
+The `Dockerfile` has two stages:
+
+1. **build** – `eclipse-temurin:25-jdk`. Resolves Maven dependencies in a
+   cached layer, packages the jar, then explodes it into Spring Boot layers
+   (`dependencies`, `spring-boot-loader`, `snapshot-dependencies`,
+   `application`). A code-only change therefore rebuilds a layer of a few
+   hundred kilobytes rather than the full ~50 MB jar.
+2. **runtime** – `eclipse-temurin:25-jre`. No build tools, no source. Runs as
+   the unprivileged `app` user. `JAVA_TOOL_OPTIONS` lets the JVM size its heap
+   from the container's cgroup limit and exit on `OutOfMemoryError` so the
+   orchestrator can restart it. A `HEALTHCHECK` polls the readiness probe.
+
+Build and tag manually:
+
+```bash
+docker build -t liveapi:1.0.0 .
+docker run --rm -p 8080:8080 \
+  -e DATABASE_URL=jdbc:postgresql://host.docker.internal:5432/liveapi \
+  -e DATABASE_USERNAME=liveapi -e DATABASE_PASSWORD=liveapi \
+  liveapi:1.0.0
+```
+
+The Java version is an argument: `docker build --build-arg JAVA_VERSION=26 .`
+(update `java.version` in `pom.xml` to match).
+
+## Project layout
+
+```
+src/main/java/com/example/liveapi/
+├── LiveapiApplication.java      # Spring Boot entry point
+└── user/
+    ├── User.java                # JPA entity mapped to table "users"
+    ├── UserRepository.java      # Spring Data JPA repository
+    └── UserController.java      # REST endpoints
+src/main/resources/application.properties
+Dockerfile · docker-compose.yml · .env.example
+```
+
+## Tests
+
+```bash
+./mvnw test
+```
+
+The context-load test needs a reachable database; start one with
+`docker compose up -d db` first.
+
+## Troubleshooting
+
+- **`ports are not available ... 8080`** – something on the host already
+  listens on 8080. Either stop it or run `APP_PORT=8081 docker compose up -d`.
+- **`release version 25 not supported`** when building on the host – your
+  `JAVA_HOME` points at an older JDK. Point it at JDK 25 or newer. Docker
+  builds are unaffected.
+- **Password authentication failed** after changing `POSTGRES_*` values –
+  the data volume was initialised with the old credentials. Run
+  `docker compose down -v` to recreate it (this deletes local data).
+- **Postman folders appearing in the repo** – a Postman workspace was linked to
+  this directory. They are git-ignored; unlink the folder in Postman's
+  workspace settings to stop them being written.
+
+## Known limitations and next steps
+
+- `GET /api/users/{id}` returns `200` with an empty body for an unknown id
+  instead of `404`.
+- No input validation (`name`/`email` may be blank) and no uniqueness
+  constraint on `email`.
+- Schema is managed by `ddl-auto=update`. Introduce Flyway and switch to
+  `validate` before any shared environment.
+- Error handling is per-method try/catch returning bare `500`s. A
+  `@RestControllerAdvice` with a problem-details body would centralise it.
+- No CI pipeline yet. A GitHub Actions job that runs `./mvnw verify` and
+  pushes the image on tags is the natural next step.
