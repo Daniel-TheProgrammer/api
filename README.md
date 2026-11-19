@@ -104,6 +104,30 @@ curl -i -X DELETE localhost:8080/api/v1/users/1
 Health: `GET /actuator/health` (plus `/liveness` and `/readiness` sub-paths).
 Only the health endpoint is exposed.
 
+### Error format
+
+All errors are returned as RFC 9457 problem details
+(`application/problem+json`). Validation failures add an `errors` array with
+one entry per invalid field:
+
+```json
+{
+  "type": "https://liveapi.example.com/problems/validation-error",
+  "title": "Validation failed",
+  "status": 400,
+  "detail": "One or more fields are invalid",
+  "instance": "/api/v1/users",
+  "timestamp": "2026-11-19T17:50:29.889Z",
+  "errors": [
+    { "field": "email", "message": "must be a well-formed email address", "rejectedValue": "nope" }
+  ]
+}
+```
+
+The mapping lives in `common/GlobalExceptionHandler.java`. Unexpected
+exceptions are logged with their stack trace and surfaced as a generic `500`
+without internal details.
+
 ### Interactive docs
 
 The OpenAPI 3.1 specification is generated from the code at runtime:
@@ -149,6 +173,8 @@ The Java version is an argument: `docker build --build-arg JAVA_VERSION=26 .`
 ```
 src/main/java/com/example/liveapi/
 ├── LiveapiApplication.java      # Spring Boot entry point
+├── common/GlobalExceptionHandler.java  # RFC 9457 error mapping
+├── config/OpenApiConfig.java    # OpenAPI metadata
 └── user/
     ├── User.java                # JPA entity mapped to table "users"
     ├── UserService.java         # Business operations, transaction boundaries
@@ -188,7 +214,5 @@ The context-load test needs a reachable database; start one with
 
 - Schema is managed by `ddl-auto=update`. Introduce Flyway and switch to
   `validate` before any shared environment.
-- Error responses use the Spring Boot default body. A `@RestControllerAdvice`
-  returning RFC 9457 problem details would make them consistent.
 - No CI pipeline yet. A GitHub Actions job that runs `./mvnw verify` and
   pushes the image on tags is the natural next step.
