@@ -114,8 +114,24 @@ curl -X PUT localhost:8080/api/v1/users/1 \
 curl -i -X DELETE localhost:8080/api/v1/users/1
 ```
 
-Health: `GET /actuator/health` (plus `/liveness` and `/readiness` sub-paths).
-Only the health endpoint is exposed.
+### Operational endpoints
+
+| Endpoint | Purpose |
+|----------|---------|
+| `GET /actuator/health` | Overall status; `/liveness` and `/readiness` for orchestrator probes |
+| `GET /actuator/info` | Build metadata (artifact, version, build time) |
+| `GET /actuator/prometheus` | Metrics scrape: JVM, HikariCP, `http_server_requests_seconds` per route and status, all tagged `application="liveapi"` |
+
+No other actuator endpoints are exposed.
+
+### Request correlation
+
+Every response carries an `X-Request-Id` header. Send one yourself (letters,
+digits, `.`, `_`, `-`, up to 128 chars) to propagate an id from a gateway or
+client; otherwise the server generates a UUID. The id is placed in the logging
+MDC, so every log line written while handling the request shows `[req:<id>]`,
+and an access-log line (`method path -> status (ms)`) is written on completion.
+Health probes are excluded from the access log.
 
 ### Response fields
 
@@ -192,6 +208,7 @@ The Java version is an argument: `docker build --build-arg JAVA_VERSION=26 .`
 src/main/java/com/example/liveapi/
 ├── LiveapiApplication.java      # Spring Boot entry point
 ├── common/GlobalExceptionHandler.java  # RFC 9457 error mapping
+├── common/RequestIdFilter.java  # X-Request-Id, MDC, access log
 ├── config/OpenApiConfig.java    # OpenAPI metadata
 └── user/
     ├── User.java                # JPA entity mapped to table "users"
