@@ -33,7 +33,8 @@ public class UserService {
     @Transactional
     public UserResponse create(UserRequest request) {
         assertEmailAvailable(request.email(), null);
-        User saved = userRepository.save(userMapper.toEntity(request));
+        // flush so generated columns (id, timestamps) are populated before mapping
+        User saved = userRepository.saveAndFlush(userMapper.toEntity(request));
         return userMapper.toResponse(saved);
     }
 
@@ -42,7 +43,7 @@ public class UserService {
         User user = requireUser(id);
         assertEmailAvailable(request.email(), id);
         userMapper.applyRequest(user, request);
-        return userMapper.toResponse(userRepository.save(user));
+        return userMapper.toResponse(userRepository.saveAndFlush(user));
     }
 
     @Transactional

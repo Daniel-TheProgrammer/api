@@ -21,7 +21,7 @@ curl http://localhost:8080/actuator/health
 ```
 
 Compose starts PostgreSQL, waits for it to pass its healthcheck, then starts
-the API. The database schema is created automatically on first start.
+the API. Flyway applies the schema migrations on startup.
 
 Stop everything with `docker compose down`. Add `-v` to also drop the data
 volume.
@@ -59,7 +59,7 @@ Compose passes these in from `.env` (see `.env.example`).
 | `DATABASE_USERNAME` | `liveapi` | DB user |
 | `DATABASE_PASSWORD` | `liveapi` | DB password. Change it in `.env` for anything beyond local use |
 | `DB_POOL_SIZE` | `10` | HikariCP maximum pool size |
-| `JPA_DDL_AUTO` | `update` | Hibernate schema strategy. Use `validate` once migrations own the schema |
+| `JPA_DDL_AUTO` | `validate` | Hibernate schema strategy. Flyway owns the schema; `validate` makes drift fail at startup |
 | `SERVER_PORT` | `8080` | Port the API listens on inside the container |
 | `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` | `liveapi` | Compose-only: initialise the Postgres container and derive the app's DB settings |
 | `POSTGRES_PORT` | `5432` | Compose-only: host port mapped to Postgres |
@@ -103,6 +103,11 @@ curl -i -X DELETE localhost:8080/api/v1/users/1
 
 Health: `GET /actuator/health` (plus `/liveness` and `/readiness` sub-paths).
 Only the health endpoint is exposed.
+
+### Response fields
+
+Every user carries `createdAt` and `updatedAt` (UTC, ISO-8601), set by the
+server and ignored if sent by the client.
 
 ### Error format
 
@@ -184,8 +189,20 @@ src/main/java/com/example/liveapi/
     ├── UserRepository.java      # Spring Data JPA repository
     └── UserController.java      # REST endpoints
 src/main/resources/application.properties
+src/main/resources/db/migration/   # Flyway SQL migrations
 Dockerfile · docker-compose.yml · .env.example
 ```
+
+## Database migrations
+
+The schema is versioned with Flyway. Migrations live in
+`src/main/resources/db/migration` and follow the `V<version>__<description>.sql`
+naming convention. Flyway runs them on startup, and Hibernate then validates
+that the JPA entities match the resulting schema, so an entity change without a
+migration fails fast instead of silently altering tables.
+
+To change the schema: add a new `V2__...sql` file, never edit an applied one.
+The `flyway_schema_history` table records what has run.
 
 ## Tests
 
@@ -212,7 +229,5 @@ The context-load test needs a reachable database; start one with
 
 ## Known limitations and next steps
 
-- Schema is managed by `ddl-auto=update`. Introduce Flyway and switch to
-  `validate` before any shared environment.
 - No CI pipeline yet. A GitHub Actions job that runs `./mvnw verify` and
   pushes the image on tags is the natural next step.
