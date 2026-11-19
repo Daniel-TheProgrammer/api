@@ -76,11 +76,22 @@ Base path: `/api/v1/users`. Request and response bodies are JSON.
 
 | Method | Path | Success | Errors |
 |--------|------|---------|--------|
-| `GET` | `/api/v1/users` | `200` list of users | |
+| `GET` | `/api/v1/users?page=0&size=20&sort=name,asc` | `200` page of users | |
 | `GET` | `/api/v1/users/{id}` | `200` user | `404` unknown id |
 | `POST` | `/api/v1/users` | `201` created user with generated `id`, `Location` header | `400` validation failed, `409` email already in use |
 | `PUT` | `/api/v1/users/{id}` | `200` updated user | `400` validation failed, `404` unknown id, `409` email already in use |
 | `DELETE` | `/api/v1/users/{id}` | `204` | `404` unknown id |
+
+The list endpoint is paginated. `page` is zero-based, `size` defaults to 20
+and is capped at 100, and `sort` takes `field,asc|desc` (repeatable). The
+response wraps the items:
+
+```json
+{
+  "content": [ { "id": 1, "name": "Alice", "email": "alice@example.com", "createdAt": "...", "updatedAt": "..." } ],
+  "page": { "size": 20, "number": 0, "totalElements": 1, "totalPages": 1 }
+}
+```
 
 User payload. `name` is required (max 100 chars); `email` is required, must be
 well-formed, and is unique across users (case-insensitive):
@@ -96,7 +107,7 @@ curl -X POST localhost:8080/api/v1/users \
   -H 'Content-Type: application/json' \
   -d '{"name":"Jane","email":"jane@example.com"}'
 
-curl localhost:8080/api/v1/users
+curl "localhost:8080/api/v1/users?size=10&sort=name,asc"
 curl -X PUT localhost:8080/api/v1/users/1 \
   -H 'Content-Type: application/json' \
   -d '{"name":"Jane Doe","email":"jane.doe@example.com"}'

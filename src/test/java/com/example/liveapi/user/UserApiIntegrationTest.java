@@ -65,7 +65,8 @@ class UserApiIntegrationTest {
 
         mockMvc.perform(get("/api/v1/users"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1));
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.page.totalElements").value(1));
 
         mockMvc.perform(delete("/api/v1/users/{id}", id))
                 .andExpect(status().isNoContent());
@@ -84,6 +85,28 @@ class UserApiIntegrationTest {
                         .content("{\"name\":\"Other\",\"email\":\"JANE@example.com\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.type").value("https://liveapi.example.com/problems/email-already-used"));
+    }
+
+    @Test
+    void listIsPaginatedAndSortable() throws Exception {
+        for (String name : new String[] {"Carol", "Alice", "Bob"}) {
+            mockMvc.perform(post("/api/v1/users").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"name\":\"" + name + "\",\"email\":\"" + name.toLowerCase() + "@example.com\"}"))
+                    .andExpect(status().isCreated());
+        }
+
+        mockMvc.perform(get("/api/v1/users").param("size", "2").param("sort", "name,asc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].name").value("Alice"))
+                .andExpect(jsonPath("$.content[1].name").value("Bob"))
+                .andExpect(jsonPath("$.page.size").value(2))
+                .andExpect(jsonPath("$.page.totalElements").value(3))
+                .andExpect(jsonPath("$.page.totalPages").value(2));
+
+        mockMvc.perform(get("/api/v1/users").param("size", "500"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.size").value(100));
     }
 
     private long extractId(MvcResult result) throws Exception {

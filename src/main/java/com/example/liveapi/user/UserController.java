@@ -7,7 +7,11 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.net.URI;
-import java.util.List;
+import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.data.web.PagedModel;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -35,9 +39,11 @@ public class UserController {
     }
 
     @GetMapping
-    @Operation(summary = "List all users")
-    public List<UserResponse> list() {
-        return userService.findAll();
+    @Operation(summary = "List users",
+            description = "Paginated. Use page, size and sort (e.g. sort=name,asc). Max page size is 100.")
+    public PagedModel<UserResponse> list(
+            @ParameterObject @PageableDefault(size = 20, sort = "id", direction = Sort.Direction.ASC) Pageable pageable) {
+        return new PagedModel<>(userService.findAll(pageable));
     }
 
     @GetMapping("/{id}")

@@ -1,5 +1,6 @@
 package com.example.liveapi.user;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
@@ -16,6 +17,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.example.liveapi.user.dto.UserRequest;
 import com.example.liveapi.user.dto.UserResponse;
 import java.time.Instant;
+import org.mockito.ArgumentCaptor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -81,6 +86,23 @@ class UserControllerTest {
                         .content("{\"name\":\"Jane\",\"email\":\"jane@example.com\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.title").value("Email already in use"));
+    }
+
+    @Test
+    void listPassesPagingParametersToService() throws Exception {
+        when(userService.findAll(any(Pageable.class))).thenReturn(Page.empty());
+
+        mockMvc.perform(get("/api/v1/users").param("page", "2").param("size", "5").param("sort", "email,desc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isArray());
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(userService).findAll(captor.capture());
+        Pageable pageable = captor.getValue();
+        assertThat(pageable.getPageNumber()).isEqualTo(2);
+        assertThat(pageable.getPageSize()).isEqualTo(5);
+        assertThat(pageable.getSort().getOrderFor("email").getDirection())
+                .isEqualTo(Sort.Direction.DESC);
     }
 
     @Test
