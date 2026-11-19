@@ -1,5 +1,8 @@
 package com.example.liveapi.user;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -15,22 +18,27 @@ import org.springframework.web.bind.annotation.RestController;
 // contains all the logic in our application
 @RestController 
 @RequestMapping("/api/users")
+@Tag(name = "Users", description = "Create, read, update and delete users")
 public class UserController {
 
     @Autowired 
     private UserRepository userRepository;
 
     @GetMapping 
+    @Operation(summary = "List all users")
     public java.util.List<User> getAllUsers() {
         return userRepository.findAll();
     }
 
     @GetMapping("/{id}")
+    @Operation(summary = "Get a user by id")
     public User getUserById(@PathVariable Long id) {
         return userRepository.findById(id).orElse(null);
     }
 
     @PostMapping
+    @Operation(summary = "Create a user")
+    @ApiResponse(responseCode = "201", description = "User created")
     public ResponseEntity<User> createUser(@RequestBody User user) {
         try {
             user.setId(null);
@@ -42,6 +50,9 @@ public class UserController {
     }
 
     @PutMapping("/{id}")
+    @Operation(summary = "Update a user")
+    @ApiResponse(responseCode = "200", description = "User updated")
+    @ApiResponse(responseCode = "404", description = "User not found")
     public ResponseEntity<User> updateUser(@PathVariable Long id, @RequestBody User user) {
         try {
             if (!userRepository.existsById(id)) {
@@ -56,6 +67,9 @@ public class UserController {
     }
 
     @DeleteMapping("/{id}")
+    @Operation(summary = "Delete a user")
+    @ApiResponse(responseCode = "204", description = "User deleted")
+    @ApiResponse(responseCode = "404", description = "User not found")
     public ResponseEntity<Void> deleteUser(@PathVariable Long id) {
         try {
             if (!userRepository.existsById(id)) {

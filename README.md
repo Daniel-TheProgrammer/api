@@ -103,6 +103,19 @@ curl -i -X DELETE localhost:8080/api/users/1
 Health: `GET /actuator/health` (plus `/liveness` and `/readiness` sub-paths).
 Only the health endpoint is exposed.
 
+### Interactive docs
+
+The OpenAPI 3.1 specification is generated from the code at runtime:
+
+- Swagger UI: <http://localhost:8080/swagger-ui.html>
+- Raw spec (JSON): <http://localhost:8080/v3/api-docs>
+- Raw spec (YAML): <http://localhost:8080/v3/api-docs.yaml>
+
+Endpoint descriptions and response codes come from the `@Operation` and
+`@ApiResponse` annotations on the controllers, so they cannot drift from the
+implementation. Import the JSON URL into Postman or any OpenAPI client to get
+a ready-made collection.
+
 ## Docker image
 
 The `Dockerfile` has two stages:
