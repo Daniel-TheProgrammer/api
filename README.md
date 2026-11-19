@@ -1,5 +1,7 @@
 # liveapi
 
+[![CI](https://github.com/Daniel-TheProgrammer/api/actions/workflows/ci.yml/badge.svg)](https://github.com/Daniel-TheProgrammer/api/actions/workflows/ci.yml)
+
 A small Spring Boot REST API that manages users in PostgreSQL. It ships as a
 Docker image containing a pre-built jar and its own Java runtime, so the only
 thing needed to run it is Docker.
@@ -228,6 +230,25 @@ Testcontainers (`TestcontainersConfiguration`), so Docker must be running but
 no local database or configuration is needed. Nothing in the suite touches the
 Compose database.
 
+## CI/CD
+
+`.github/workflows/ci.yml` runs on every push and pull request to `main`:
+
+1. **Build and test** on JDK 25 with the Maven cache. The Testcontainers-based
+   tests run on the GitHub runner, which has Docker available. Surefire
+   reports are uploaded as an artifact.
+2. **Build and publish image** (pushes only, after tests pass). The multi-stage
+   `Dockerfile` is built with BuildKit layer caching and pushed to GitHub
+   Container Registry as `ghcr.io/daniel-theprogrammer/api` with tags:
+   - `main` and `sha-<short-sha>` for every push to `main`, plus `latest`
+   - `1.2.3` and `1.2` for a tag `v1.2.3`
+
+To cut a release: `git tag v1.0.0 && git push origin v1.0.0`.
+
+Dependabot (`.github/dependabot.yml`) opens weekly PRs for Maven
+dependencies (grouped by Spring and test libraries), GitHub Actions and the
+Docker base images.
+
 ## Troubleshooting
 
 - **`ports are not available ... 8080`** – something on the host already
@@ -244,5 +265,3 @@ Compose database.
 
 ## Known limitations and next steps
 
-- No CI pipeline yet. A GitHub Actions job that runs `./mvnw verify` and
-  pushes the image on tags is the natural next step.
